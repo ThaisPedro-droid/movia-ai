@@ -10,10 +10,10 @@
 <body><div class="shell">
 <header class="top"><div class="brand"><div class="mark">▶</div>MOVIA <span class="gradient">AI</span></div><nav class="nav"><a href="#personagens">Personagens</a><a href="#historia">Criar história</a></nav><span class="pill">ESTÚDIO · VERSÃO 2.0</span></header>
 <section class="hero"><div class="eyebrow">Seu estúdio criativo com IA</div><h1>Crie personagens.<br><span class="gradient">Conte histórias.</span></h1><p>Monte sua biblioteca de personagens e reutilize suas referências em diferentes projetos.</p></section>
-<div class="tabs"><button class="tab active" id="tabChars" onclick="showTab('chars')">♙ Minha biblioteca</button><button class="tab" id="tabStory" onclick="showTab('story')">✦ Criar história</button></div>
+<div class="tabs"><button class="tab active" id="tabChars" onclick="showTab('chars')">♙ Minha biblioteca</button><button class="tab" id="tabStory" onclick="showTab('story')">✦ Criar história</button><button class="tab" id="tabScenes" onclick="showTab('scenes')">▤ Editor de cenas</button></div>
 <section id="charsPanel">
 <div class="grid"><section class="card"><h2>Adicionar personagem</h2><p class="sub">Cadastre uma referência visual para reutilizar em seus projetos.</p>
-<label class="field" for="charName">Nome do personagem *</label><input id="charName" type="text" maxlength="40" placeholder="Ex.: Diny, Rex, Luna...">
+<label class="field" for="charName">Nome do personagem *</label><input id="charName" type="text" maxlength="40" placeholder="Ex.: Luke, Lia, Mel...">
 <label class="field" for="charDesc">Descrição e características</label><textarea id="charDesc" maxlength="500" placeholder="Descreva aparência, roupas, cores, personalidade e detalhes que não devem mudar..."></textarea>
 <div class="two"><div><label class="field" for="charType">Tipo</label><select id="charType"><option>Personagem</option><option>Animal</option><option>Objeto</option><option>Outro</option></select></div><div><label class="field" for="charStyle">Estilo visual</label><select id="charStyle"><option>Desenho 2D</option><option>Animação 3D</option><option>Anime</option><option>Realista</option><option>Outro</option></select></div></div>
 <label class="field" for="charImage">Imagem de referência *</label><div class="upload">Escolha uma imagem clara do personagem.<br><input id="charImage" type="file" accept="image/png,image/jpeg,image/webp"></div><img id="newPreview" class="preview" alt="Prévia da imagem" hidden>
@@ -27,10 +27,25 @@
 <div class="two"><div><label class="field" for="storyDuration">Duração pretendida</label><select id="storyDuration"><option>5 segundos</option><option>8 segundos</option><option>10 segundos</option><option>15 segundos</option></select></div><div><label class="field" for="storyLanguage">Idioma</label><select id="storyLanguage"><option>Português brasileiro</option><option>Inglês</option><option>Espanhol</option></select></div></div>
 <button class="primary" style="width:100%;margin-top:18px" onclick="prepareStory()">✦ Preparar projeto</button><div id="storyNotice" class="notice" hidden></div><p class="muted" style="font-size:11px">A geração de vídeo ainda não está conectada. Este botão organiza o briefing e o elenco selecionado.</p></section>
 <aside class="card"><h2>Escolha seus personagens</h2><p class="sub">Marque quem participa desta história.</p><div id="storyCharacterPicker" class="cards" style="grid-template-columns:1fr"></div></aside></div></section>
-<footer class="footer">MOVIA AI · Estúdio de personagens · Protótipo 2.0</footer>
+
+<section id="scenesPanel" hidden>
+  <div class="sectionhead"><h2>Editor de cenas</h2><span class="count" id="sceneCount">0 cenas</span></div>
+  <div class="grid">
+    <section class="card">
+      <h2 id="sceneProjectTitle">Seu projeto</h2>
+      <p class="sub">Edite a ação, as falas, os movimentos e a imagem de referência de cada cena.</p>
+      <div id="sceneList"></div>
+      <div class="actions"><button class="primary" onclick="addScene()">＋ Adicionar cena</button><button class="secondary" onclick="saveScenes()">Salvar roteiro</button></div>
+      <div id="sceneSaveNotice" class="notice" hidden>Roteiro salvo neste navegador.</div>
+      <div class="warning">Este editor organiza o roteiro e as referências. A geração de vídeo e a sincronização labial ainda não estão conectadas.</div>
+    </section>
+    <aside class="card"><h2>Prévia do projeto</h2><p class="sub">Resumo das cenas do roteiro.</p><div id="scenePreview" class="empty">Prepare uma história para montar a prévia.</div></aside>
+  </div>
+</section>
+<footer class="footer">MOVIA AI · Estúdio de personagens e histórias · Protótipo 3.0</footer>
 </div>
 <script>
-const KEY='movia_ai_characters_v2';let characters=[];let selected=new Set();let pendingImage='';
+const KEY='movia_ai_characters_v2';const SCENE_KEY='movia_ai_scenes_v3';let characters=[];let selected=new Set();let pendingImage='';let scenes=[];
 function load(){try{characters=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){characters=[]}render()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(characters));return true}catch(e){alert('Não foi possível salvar. A imagem pode ser muito grande. Tente uma imagem menor.');return false}}
 function compress(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const max=900,scale=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',.78))};im.onerror=reject;im.src=r.result};r.onerror=reject;r.readAsDataURL(file)})}
@@ -42,8 +57,49 @@ function renderSelected(){const box=document.getElementById('selectedCharacters'
 function toggleFavorite(id){const c=characters.find(x=>x.id===id);if(!c)return;c.favorite=!c.favorite;if(persist())render()}
 function deleteCharacter(id){const c=characters.find(x=>x.id===id);if(!c||!confirm('Excluir '+c.name+' da biblioteca deste navegador?'))return;characters=characters.filter(x=>x.id!==id);selected.delete(id);if(persist())render()}
 function toggleSelected(id,on){if(on)selected.add(id);else selected.delete(id);renderSelected()}
-function showTab(tab){const chars=tab==='chars';document.getElementById('charsPanel').hidden=!chars;document.getElementById('storyPanel').hidden=chars;document.getElementById('tabChars').classList.toggle('active',chars);document.getElementById('tabStory').classList.toggle('active',!chars);if(!chars)render()}
-function prepareStory(){const title=document.getElementById('storyTitle').value.trim(),prompt=document.getElementById('storyPrompt').value.trim(),cast=characters.filter(c=>selected.has(c.id));if(!title||!prompt){alert('Preencha o nome do projeto e descreva a cena.');return}const n=document.getElementById('storyNotice');n.hidden=false;n.textContent='Projeto preparado: '+title+'. Elenco: '+(cast.map(c=>c.name).join(', ')||'nenhum personagem')+'. Duração: '+document.getElementById('storyDuration').value+'. Idioma: '+document.getElementById('storyLanguage').value+'. A geração de vídeo será conectada em uma próxima versão.'}
+function showTab(tab){const chars=tab==='chars',story=tab==='story',scene=tab==='scenes';document.getElementById('charsPanel').hidden=!chars;document.getElementById('storyPanel').hidden=!story;document.getElementById('scenesPanel').hidden=!scene;document.getElementById('tabChars').classList.toggle('active',chars);document.getElementById('tabStory').classList.toggle('active',story);document.getElementById('tabScenes').classList.toggle('active',scene);if(story)render();if(scene)renderScenes()}
+function prepareStory(){const title=document.getElementById('storyTitle').value.trim(),prompt=document.getElementById('storyPrompt').value.trim(),cast=characters.filter(c=>selected.has(c.id));if(!title||!prompt){alert('Preencha o nome do projeto e descreva a cena.');return}const n=document.getElementById('storyNotice');n.hidden=false;n.textContent='Projeto preparado: '+title+'. Elenco: '+(cast.map(c=>c.name).join(', ')||'nenhum personagem')+'. Duração: '+document.getElementById('storyDuration').value+'. Idioma: '+document.getElementById('storyLanguage').value+'. Agora você pode editar as cenas.';buildScenes(title,prompt);showTab('scenes')}
+
+function buildScenes(title,prompt){
+  document.getElementById('sceneProjectTitle').textContent=title;
+  scenes=[
+    {id:'s1',title:'A situação inicial',action:prompt,dialogue:'',movement:'Diny percebe que algo está errado. Expressão facial natural e câmera em plano médio.',image:''},
+    {id:'s2',title:'A procura',action:'Diny procura a bola em diferentes lugares do quarto.',dialogue:'Diny: Onde será que minha bola foi parar?',movement:'Diny olha embaixo da cama e atrás da porta. Movimentos suaves e naturais.',image:''},
+    {id:'s3',title:'A ajuda de Rex',action:'Diny pede ajuda ao Rex para encontrar a bola.',dialogue:'Diny: Rex, você pode me ajudar?',movement:'Rex se aproxima e fareja o chão enquanto Diny observa.',image:''}
+  ];
+  try{const saved=JSON.parse(localStorage.getItem(SCENE_KEY)||'null');if(saved&&saved.projectTitle===title&&Array.isArray(saved.scenes))scenes=saved.scenes}catch(e){}
+  renderScenes();
+}
+function renderScenes(){
+  const list=document.getElementById('sceneList');
+  document.getElementById('sceneCount').textContent=scenes.length+' '+(scenes.length===1?'cena':'cenas');
+  if(!scenes.length){list.innerHTML='<div class="empty">Nenhuma cena. Clique em Adicionar cena.</div>';renderScenePreview();return}
+  list.innerHTML=scenes.map((s,i)=>`<article class="card" style="padding:15px;margin:12px 0;background:#0d1729">
+    <div class="sectionhead" style="margin:0 0 8px"><h2 style="font-size:16px">Cena ${i+1}</h2><button class="danger small" onclick="removeScene('${s.id}')">Excluir cena</button></div>
+    <label class="field">Título da cena</label><input type="text" value="${esc(s.title)}" oninput="updateScene('${s.id}','title',this.value)">
+    <label class="field">O que acontece?</label><textarea oninput="updateScene('${s.id}','action',this.value)" placeholder="Descreva a ação...">${esc(s.action)}</textarea>
+    <label class="field">Fala dos personagens</label><textarea style="min-height:65px" oninput="updateScene('${s.id}','dialogue',this.value)" placeholder="Ex.: Diny: Rex, você me ajuda?">${esc(s.dialogue)}</textarea>
+    <label class="field">Movimentos e câmera</label><textarea style="min-height:65px" oninput="updateScene('${s.id}','movement',this.value)" placeholder="Ex.: Diny olha para os lados; câmera acompanha lentamente...">${esc(s.movement)}</textarea>
+    <label class="field">Imagem de referência desta cena</label><div class="upload">Envie uma imagem para orientar esta cena.<br><input type="file" accept="image/png,image/jpeg,image/webp" onchange="sceneImage('${s.id}',this.files[0])"></div>
+    ${s.image?`<img class="preview" src="${s.image}" alt="Referência da cena ${i+1}">`:''}
+  </article>`).join('');
+  renderScenePreview();
+}
+function updateScene(id,key,value){const s=scenes.find(x=>x.id===id);if(s){s[key]=value;renderScenePreview()}}
+function addScene(){scenes.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),title:'Nova cena',action:'',dialogue:'',movement:'',image:''});renderScenes()}
+function removeScene(id){if(!confirm('Excluir esta cena do roteiro?'))return;scenes=scenes.filter(s=>s.id!==id);renderScenes()}
+function sceneImage(id,file){if(!file)return;if(!file.type.startsWith('image/')){alert('Escolha um arquivo de imagem.');return}compress(file).then(data=>{const s=scenes.find(x=>x.id===id);if(s){s.image=data;renderScenes()}}).catch(()=>alert('Não foi possível carregar essa imagem.'))}
+function renderScenePreview(){
+  const box=document.getElementById('scenePreview');if(!box)return;
+  if(!scenes.length){box.innerHTML='Nenhuma cena preparada.';return}
+  box.innerHTML=scenes.map((s,i)=>`<div style="text-align:left;border-bottom:1px solid #293754;padding:10px 0"><b>Cena ${i+1}: ${esc(s.title||'Sem título')}</b><p class="muted" style="font-size:12px;margin:5px 0">${esc(s.action||'Sem descrição')}</p>${s.dialogue?`<p style="font-size:12px;margin:5px 0">💬 ${esc(s.dialogue)}</p>`:''}${s.image?`<img src="${s.image}" style="width:100%;max-height:120px;object-fit:contain;border-radius:8px">`:''}</div>`).join('');
+}
+function saveScenes(){
+  const projectTitle=document.getElementById('storyTitle').value.trim()||document.getElementById('sceneProjectTitle').textContent;
+  try{localStorage.setItem(SCENE_KEY,JSON.stringify({projectTitle,scenes}));const n=document.getElementById('sceneSaveNotice');n.hidden=false;n.textContent='Roteiro salvo neste navegador.'}
+  catch(e){alert('Não foi possível salvar. Reduza o tamanho das imagens e tente novamente.')}
+}
+
 function esc(s){return String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 load();
 </script></body></html>
